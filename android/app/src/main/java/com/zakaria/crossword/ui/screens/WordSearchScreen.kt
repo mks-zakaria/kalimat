@@ -183,7 +183,7 @@ fun WordSearchScreen(nav: Navigator, level: Level, pack: Pack) {
                 stars = engine.stars, reward = finish.reward, next = nextLevel(pack, level),
                 onContinue = { next ->
                     if (next != null) nav.replaceTop(Route.Board(next, pack)) else nav.pop()
-                    finish.leave(level.number)                   // between levels only
+                    finish.leave()                   // between levels only
                 },
             ) { finish.iq?.let { IQResultBox(it) } }
         }

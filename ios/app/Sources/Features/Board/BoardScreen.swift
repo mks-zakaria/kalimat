@@ -56,7 +56,7 @@ struct BoardScreen: View {
                     path.removeLast()
                     if let next { path.append(.board(next, pack)) }
                     // between levels only, and only if the frequency rules allow it
-                    AdService.shared.levelFinished(levelNumber: engine.level.number)
+                    AdService.shared.levelFinished(totalFinished: store.finishedLevels)
                 }
                 .transition(.opacity)
             }
@@ -198,7 +198,7 @@ struct BoardScreen: View {
             if reward > 0 { store.earn(reward) }
             iqResult = store.recordIQ(engine.level.id, expected: IQ.expectedSeconds(engine.level, mode: .crossword),
                                       hints: engine.hintsUsed)
-            let firstEverFinish = store.file.levels.values.filter { $0.completedAt != nil }.count <= 1
+            let firstEverFinish = store.finishedLevels <= 1
             showComplete = true
             if firstEverFinish {
                 // ATT once, after the first finished level, straight from this moment (⛔1)
@@ -287,6 +287,10 @@ struct LevelComplete: View {
     var iq: IQResult? = nil
     let next: Level?
     let go: (Level?) -> Void
+    @Environment(ProgressStore.self) private var store
+    @State private var ads = AdService.shared
+    @State private var offersBonus = false     // decided once, so the buttons never move under a finger
+    @State private var bonusEarned = false
     @State private var shown = 0
     @State private var appear = false
 
@@ -330,6 +334,8 @@ struct LevelComplete: View {
                     .background(Theme.C.gold.opacity(0.3), in: Capsule())
                 }
 
+                if offersBonus { bonusOffer }
+
                 Button {
                     SoundService.shared.play(.tap)
                     go(next)
@@ -349,6 +355,7 @@ struct LevelComplete: View {
             .opacity(appear ? 1 : 0)
         }
         .onAppear {
+            offersBonus = reward > 0 && ads.rewardedReady
             withAnimation(.spring(response: 0.45, dampingFraction: 0.65)) { appear = true }
             Task {
                 for i in 1...max(stars, 1) where i <= stars {
@@ -357,5 +364,25 @@ struct LevelComplete: View {
                 }
             }
         }
+    }
+
+    /// Optional rewarded ad for extra coins, only on a newly solved level.
+    private var bonusOffer: some View {
+        Button {
+            ads.showRewarded {
+                Task { @MainActor in
+                    store.earn(AdService.rewardCoins)
+                    SoundService.shared.play(.coin)
+                    bonusEarned = true
+                }
+            }
+        } label: {
+            GameButton(title: bonusEarned ? "أضفنا \(arNum(AdService.rewardCoins)) عملة إلى رصيدك"
+                                          : "شاهد إعلانًا واربح \(arNum(AdService.rewardCoins))",
+                       icon: bonusEarned ? "checkmark" : "play.rectangle.fill", style: .gold, height: 52)
+        }
+        .buttonStyle(PressStyle())
+        .disabled(bonusEarned || !ads.rewardedReady)
+        .accessibilityIdentifier("complete.bonus")
     }
 }

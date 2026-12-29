@@ -54,7 +54,7 @@ struct WordSearchScreen: View {
                 LevelComplete(stars: engine.stars, reward: reward, iq: iqResult, next: nextInPack) { next in
                     path.removeLast()
                     if let next { path.append(.board(next, pack)) }
-                    AdService.shared.levelFinished(levelNumber: engine.level.number)
+                    AdService.shared.levelFinished(totalFinished: store.finishedLevels)
                 }
                 .transition(.opacity)
             }
@@ -212,7 +212,7 @@ struct WordSearchScreen: View {
             iqResult = store.recordIQ(engine.level.id,
                                       expected: IQ.expectedSeconds(engine.level, mode: .wordSearch, gridSize: engine.puzzle.size),
                                       hints: engine.hintsUsed)
-            let firstEverFinish = store.file.levels.values.filter { $0.completedAt != nil }.count <= 1
+            let firstEverFinish = store.finishedLevels <= 1
             showComplete = true
             if firstEverFinish {
                 // ATT once, after the first finished level, straight from this moment (⛔1)

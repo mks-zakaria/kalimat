@@ -61,4 +61,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        Ads.refreshExpiredAds(this)
+    }
 }

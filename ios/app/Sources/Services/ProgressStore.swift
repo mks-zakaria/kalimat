@@ -91,6 +91,9 @@ final class ProgressStore {
         return i == 0 || packs[i - 1].levels.allSatisfy { isComplete($0.id) }
     }
 
+    /// Finished levels in both game modes together.
+    var finishedLevels: Int { file.levels.values.filter { $0.completedAt != nil }.count }
+
     func solvedCount(_ pack: Pack) -> Int { pack.levels.filter { isComplete($0.id) }.count }
     func totalStars(_ pack: Pack) -> Int { pack.levels.reduce(0) { $0 + stars(for: $1.id) } }
 
@@ -133,7 +136,7 @@ final class ProgressStore {
     /// Ask for a rating at most once per app version, only after real play: on the 8th,
     /// 30th or 80th finished level. iOS itself also caps it at 3 prompts a year.
     func shouldAskForReview() -> Bool {
-        let done = file.levels.values.filter { $0.completedAt != nil }.count
+        let done = finishedLevels
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         guard [8, 30, 80].contains(done), file.reviewAskedVersion != version else { return false }
         file.reviewAskedVersion = version

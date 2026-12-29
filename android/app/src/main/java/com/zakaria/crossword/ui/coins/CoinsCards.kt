@@ -129,6 +129,17 @@ fun NoCoinsCard(onClose: () -> Unit) {
     }
 }
 
+/** Level-complete card: optional rewarded ad for extra coins after a newly solved level. */
+@Composable
+fun BonusAdButton() {
+    var earned by remember { mutableStateOf(false) }
+    if (earned) {
+        ArabicText("أضفنا ${arNum(Ads.REWARD_COINS)} عملة إلى رصيدك", TextSize.body, Palette.success)
+    } else {
+        WatchAdButton(ButtonStyle.Gold, onEarned = { earned = true })
+    }
+}
+
 /**
  * "Watch an ad and win 50" — shows a rewarded ad and adds the coins only if it was watched through.
  * [beforeShow] closes the card first when the ad should not appear on top of it.

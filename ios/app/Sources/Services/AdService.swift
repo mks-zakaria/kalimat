@@ -14,7 +14,8 @@ import Observation
 ///
 /// Ad policy (replica/architecture.md §3):
 /// - rewarded: only when the player taps "watch for coins"
-/// - interstitial: only between levels, ≥ 3 levels and ≥ 180 s apart, never before level 4
+/// - interstitial: only between levels, never before the player's 2nd finished level, then
+///   ≥ 2 levels and ≥ 120 s apart, and never right after a rewarded ad
 @MainActor
 @Observable
 final class AdService: NSObject {
@@ -34,9 +35,10 @@ final class AdService: NSObject {
         #endif
     }
     static let rewardCoins = 50
-    static let interstitialEveryLevels = 3
-    static let interstitialMinSeconds: TimeInterval = 180
-    static let firstInterstitialAfterLevel = 3
+    static let interstitialEveryLevels = 2
+    static let interstitialMinSeconds: TimeInterval = 120
+    static let firstInterstitialAfterFinished = 2
+    static let adLifetime: TimeInterval = 55 * 60        // Google expires a loaded ad after 1 hour
 
     private(set) var canRequestAds = false
     private(set) var rewardedReady = false
@@ -45,7 +47,13 @@ final class AdService: NSObject {
     private var rewarded: RewardedAd?
     private var interstitial: InterstitialAd?
     private var levelsSinceInterstitial = 0
-    private var lastInterstitial = Date.distantPast
+    private var lastFullScreenAd = Date.distantPast
+    private var rewardedLoadedAt = Date.distantPast
+    private var interstitialLoadedAt = Date.distantPast
+    private var rewardedLoading = false
+    private var interstitialLoading = false
+    private var rewardedFailures = 0
+    private var interstitialFailures = 0
     private var started = false
     private var onRewardedClosed: (() -> Void)?
 
@@ -102,22 +110,59 @@ final class AdService: NSObject {
     /// Asked once, after the first finished level. No pre-screen.
     func requestTrackingIfNeeded() {
         guard !isUITest, ATTrackingManager.trackingAuthorizationStatus == .notDetermined else { return }
-        ATTrackingManager.requestTrackingAuthorization { _ in }
+        ATTrackingManager.requestTrackingAuthorization { status in
+            guard status == .authorized else { return }
+            // the ads preloaded before the answer carry no IDFA and pay less: swap them
+            Task { @MainActor in
+                AdService.shared.loadRewarded()
+                AdService.shared.loadInterstitial()
+            }
+        }
     }
 
     // MARK: rewarded
 
     private func loadRewarded() {
-        guard canRequestAds else { return }
-        rewardedReady = false
+        guard canRequestAds, !rewardedLoading else { return }
+        rewardedLoading = true
         RewardedAd.load(with: Unit.rewarded, request: Request()) { [weak self] ad, error in
             if let error { print("[Ads] rewarded load failed: \(error)") } else { print("[Ads] rewarded loaded") }
             Task { @MainActor in
                 guard let self else { return }
+                self.rewardedLoading = false
+                guard let ad else {
+                    self.rewardedFailures += 1
+                    self.retry(after: self.rewardedFailures) { if !self.rewardedReady { self.loadRewarded() } }
+                    return
+                }
+                self.rewardedFailures = 0
+                self.rewardedLoadedAt = Date()
                 self.rewarded = ad
-                self.rewarded?.fullScreenContentDelegate = self
-                self.rewardedReady = ad != nil
+                ad.fullScreenContentDelegate = self
+                self.rewardedReady = true
             }
+        }
+    }
+
+    /// A failed load (no network, no fill) is tried again after 30 s, 60 s, 120 s… up to 10 min.
+    private func retry(after failures: Int, _ load: @escaping @MainActor () -> Void) {
+        let wait = min(600, 30 * pow(2, Double(min(failures, 6) - 1)))
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(wait))
+            load()
+        }
+    }
+
+    /// Call when the app comes back to the front: an expired ad fails to show and earns nothing.
+    func refreshExpiredAds() {
+        guard canRequestAds else { return }
+        if rewarded != nil, Date().timeIntervalSince(rewardedLoadedAt) > Self.adLifetime {
+            rewarded = nil; rewardedReady = false
+            loadRewarded()
+        }
+        if interstitial != nil, Date().timeIntervalSince(interstitialLoadedAt) > Self.adLifetime {
+            interstitial = nil
+            loadInterstitial()
         }
     }
 
@@ -125,33 +170,46 @@ final class AdService: NSObject {
     func showRewarded(earned: @escaping () -> Void, closed: (() -> Void)? = nil) {
         guard let ad = rewarded, let root = Self.topViewController() else { return }
         onRewardedClosed = closed
+        rewarded = nil; rewardedReady = false                 // one ad, one show
         ad.present(from: root) { earned() }
     }
 
     // MARK: interstitial
 
     private func loadInterstitial() {
-        guard canRequestAds else { return }
+        guard canRequestAds, !interstitialLoading else { return }
+        interstitialLoading = true
         InterstitialAd.load(with: Unit.interstitial, request: Request()) { [weak self] ad, _ in
             Task { @MainActor in
                 guard let self else { return }
+                self.interstitialLoading = false
+                guard let ad else {
+                    self.interstitialFailures += 1
+                    self.retry(after: self.interstitialFailures) { if self.interstitial == nil { self.loadInterstitial() } }
+                    return
+                }
+                self.interstitialFailures = 0
+                self.interstitialLoadedAt = Date()
                 self.interstitial = ad
-                self.interstitial?.fullScreenContentDelegate = self
+                ad.fullScreenContentDelegate = self
             }
         }
     }
 
     /// Call when the player leaves a finished level. Shows an interstitial only if the
     /// frequency rules allow it; otherwise does nothing.
-    func levelFinished(levelNumber: Int) {
+    /// `totalFinished` counts every finished level in the save. (It used to be the level's number
+    /// inside its pack, so each new pack started with three levels without ads.)
+    func levelFinished(totalFinished: Int) {
         levelsSinceInterstitial += 1
         guard !isUITest,
-              levelNumber > Self.firstInterstitialAfterLevel,
+              totalFinished >= Self.firstInterstitialAfterFinished,
               levelsSinceInterstitial >= Self.interstitialEveryLevels,
-              Date().timeIntervalSince(lastInterstitial) >= Self.interstitialMinSeconds,
+              Date().timeIntervalSince(lastFullScreenAd) >= Self.interstitialMinSeconds,
               let ad = interstitial, let root = Self.topViewController() else { return }
         levelsSinceInterstitial = 0
-        lastInterstitial = Date()
+        lastFullScreenAd = Date()
+        interstitial = nil                                    // one ad, one show
         ad.present(from: root)
     }
 
@@ -176,6 +234,7 @@ extension AdService: FullScreenContentDelegate {
     nonisolated func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) {
         Task { @MainActor in
             NotificationCenter.default.post(name: .fullScreenAdDidDismiss, object: nil)
+            self.lastFullScreenAd = Date()                    // no interstitial right after a rewarded ad
             if ad is RewardedAd {
                 self.onRewardedClosed?(); self.onRewardedClosed = nil
                 self.loadRewarded()

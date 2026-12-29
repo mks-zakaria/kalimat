@@ -73,7 +73,7 @@ cd kalimat-ios/app && swiftc -O -parse-as-library tools/export_wordsearch.swift 
 2. **Signing:** create an upload key, add a `signingConfigs` block for it (keep the passwords
    out of git), then run `./gradlew :app:bundleRelease` and upload the `.aab`.
    Turn on Play App Signing.
-3. **Play Console:** privacy policy URL `https://kalimat-web.vercel.app/privacy.html`. In Data
+3. **Play Console:** privacy policy URL `https://mks-zakaria.github.io/kalimat/privacy.html`. In Data
    safety, declare the advertising ID and the data the AdMob SDK collects. Set the content
    rating, mark the app as containing ads, and use `store/icon-512.png` as the app icon.
 4. Lint suggests newer library versions and dropping the portrait lock (Android 16 ignores it

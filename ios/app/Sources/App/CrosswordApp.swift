@@ -10,6 +10,7 @@ struct CrosswordApp: App {
         #endif
         return ProgressStore()
     }()
+    @Environment(\.scenePhase) private var scenePhase
     private let packs: [Pack]
     private let wsPacks: [Pack]
 
@@ -28,6 +29,9 @@ struct CrosswordApp: App {
                 .onAppear {
                     SoundService.shared.enabled = store.soundOn
                     AdService.shared.start()
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { AdService.shared.refreshExpiredAds() }
                 }
         }
     }

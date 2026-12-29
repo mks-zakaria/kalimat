@@ -34,10 +34,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zakaria.crossword.ads.Ads
 import com.zakaria.crossword.model.Level
 import com.zakaria.crossword.model.Pack
 import com.zakaria.crossword.sound.Sound
 import com.zakaria.crossword.sound.Sounds
+import com.zakaria.crossword.ui.coins.BonusAdButton
 import com.zakaria.crossword.ui.components.CoinIcon
 import com.zakaria.crossword.ui.components.Confetti
 import com.zakaria.crossword.ui.components.GameButton
@@ -69,6 +71,8 @@ fun LevelComplete(
 ) {
     val appear = remember { Animatable(0.7f) }
     var shown by remember { mutableIntStateOf(0) }
+    // decided once, so the buttons never move under a finger
+    val offersBonus = remember { reward > 0 && Ads.rewardedReady }
     LaunchedEffect(Unit) {
         appear.animateTo(1f, spring(dampingRatio = 0.65f, stiffness = 200f))
     }
@@ -135,6 +139,8 @@ fun LevelComplete(
                     CoinIcon(26.dp)
                 }
             }
+
+            if (offersBonus) BonusAdButton()
 
             GameButton(
                 title = if (next == null) "العودة للمجموعة" else "اللغز التالي",

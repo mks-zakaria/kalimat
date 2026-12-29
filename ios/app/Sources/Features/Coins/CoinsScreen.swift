@@ -226,8 +226,8 @@ struct NoCoinsCard: View {
 
 /// The website's legal and support pages (site-src/, deployed on Vercel).
 enum AppLinks {
-    static let site = URL(string: "https://kalimat-web.vercel.app")!
-    static let privacy = URL(string: "https://kalimat-web.vercel.app/privacy.html")!
-    static let terms = URL(string: "https://kalimat-web.vercel.app/terms.html")!
-    static let support = URL(string: "https://kalimat-web.vercel.app/support.html")!
+    static let site = URL(string: "https://mks-zakaria.github.io/kalimat")!
+    static let privacy = URL(string: "https://mks-zakaria.github.io/kalimat/privacy.html")!
+    static let terms = URL(string: "https://mks-zakaria.github.io/kalimat/terms.html")!
+    static let support = URL(string: "https://mks-zakaria.github.io/kalimat/support.html")!
 }

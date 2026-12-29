@@ -1,6 +1,8 @@
 package com.zakaria.crossword.ads
 
 import android.app.Activity
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -28,13 +30,15 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * Ad policy (same as iOS):
  * - rewarded: only when the player taps "watch for coins"
- * - interstitial: only between levels, at least 3 levels and 180 s apart, never before level 4
+ * - interstitial: only between levels, never before the player's 2nd finished level, then at
+ *   least 2 levels and 120 s apart, and never right after a rewarded ad
  */
 object Ads {
     const val REWARD_COINS = 50
-    private const val INTERSTITIAL_EVERY_LEVELS = 3
-    private const val INTERSTITIAL_MIN_MS = 180_000L
-    private const val FIRST_INTERSTITIAL_AFTER_LEVEL = 3
+    private const val INTERSTITIAL_EVERY_LEVELS = 2
+    private const val INTERSTITIAL_MIN_MS = 120_000L
+    private const val FIRST_INTERSTITIAL_AFTER_FINISHED = 2
+    private const val AD_LIFETIME_MS = 55 * 60_000L          // Google expires a loaded ad after 1 hour
     private const val TAG = "Ads"
 
     // Compose state: the coin cards and the solve clock read these.
@@ -47,7 +51,14 @@ object Ads {
     private var rewarded: RewardedAd? = null
     private var interstitial: InterstitialAd? = null
     private var levelsSinceInterstitial = 0
-    private var lastInterstitialAt = -INTERSTITIAL_MIN_MS
+    private var lastFullScreenAt = -INTERSTITIAL_MIN_MS
+    private var rewardedLoadedAt = 0L
+    private var interstitialLoadedAt = 0L
+    private var rewardedLoading = false
+    private var interstitialLoading = false
+    private var rewardedFailures = 0
+    private var interstitialFailures = 0
+    private val retryHandler = Handler(Looper.getMainLooper())
     private val sdkStarted = AtomicBoolean(false)
     private var consent: ConsentInformation? = null
 
@@ -95,19 +106,45 @@ object Ads {
     // ---- rewarded ----
 
     private fun loadRewarded(activity: Activity) {
-        if (!canRequestAds) return
+        if (!canRequestAds || rewardedLoading) return
+        rewardedLoading = true
         rewardedReady = false
         RewardedAd.load(activity, BuildConfig.AD_UNIT_REWARDED, AdRequest.Builder().build(), object : RewardedAdLoadCallback() {
             override fun onAdLoaded(ad: RewardedAd) {
+                rewardedLoading = false
+                rewardedFailures = 0
+                rewardedLoadedAt = SystemClock.elapsedRealtime()
                 rewarded = ad
                 rewardedReady = true
             }
 
             override fun onAdFailedToLoad(error: LoadAdError) {
                 Log.w(TAG, "rewarded load failed: ${error.message}")
+                rewardedLoading = false
                 rewarded = null
+                retry(++rewardedFailures) { if (rewarded == null) loadRewarded(activity) }
             }
         })
+    }
+
+    /** A failed load (no network, no fill) is tried again after 30 s, 60 s, 120 s… up to 10 min. */
+    private fun retry(failures: Int, load: () -> Unit) {
+        val wait = minOf(600_000L, 30_000L shl (minOf(failures, 6) - 1))
+        retryHandler.postDelayed(load, wait)
+    }
+
+    /** Call when the app comes back to the front: an expired ad fails to show and earns nothing. */
+    fun refreshExpiredAds(activity: Activity) {
+        if (!canRequestAds) return
+        val now = SystemClock.elapsedRealtime()
+        if (rewarded != null && now - rewardedLoadedAt > AD_LIFETIME_MS) {
+            rewarded = null
+            loadRewarded(activity)
+        }
+        if (interstitial != null && now - interstitialLoadedAt > AD_LIFETIME_MS) {
+            interstitial = null
+            loadInterstitial(activity)
+        }
     }
 
     /** Shows a rewarded ad; [earned] runs only if the player watched it through. */
@@ -122,32 +159,39 @@ object Ads {
     // ---- interstitial ----
 
     private fun loadInterstitial(activity: Activity) {
-        if (!canRequestAds) return
+        if (!canRequestAds || interstitialLoading) return
+        interstitialLoading = true
         InterstitialAd.load(activity, BuildConfig.AD_UNIT_INTERSTITIAL, AdRequest.Builder().build(), object : InterstitialAdLoadCallback() {
             override fun onAdLoaded(ad: InterstitialAd) {
+                interstitialLoading = false
+                interstitialFailures = 0
+                interstitialLoadedAt = SystemClock.elapsedRealtime()
                 interstitial = ad
             }
 
             override fun onAdFailedToLoad(error: LoadAdError) {
+                interstitialLoading = false
                 interstitial = null
+                retry(++interstitialFailures) { if (interstitial == null) loadInterstitial(activity) }
             }
         })
     }
 
     /**
      * Call when the player leaves a finished level. Shows an interstitial only if the
-     * frequency rules allow it; otherwise does nothing.
+     * frequency rules allow it; otherwise does nothing. [totalFinished] counts every finished
+     * level in the save, not the level's number inside its pack.
      */
-    fun levelFinished(activity: Activity, levelNumber: Int) {
+    fun levelFinished(activity: Activity, totalFinished: Int) {
         levelsSinceInterstitial++
         val now = SystemClock.elapsedRealtime()
         val ad = interstitial ?: return
-        if (levelNumber <= FIRST_INTERSTITIAL_AFTER_LEVEL) return
+        if (totalFinished < FIRST_INTERSTITIAL_AFTER_FINISHED) return
         if (levelsSinceInterstitial < INTERSTITIAL_EVERY_LEVELS) return
-        if (now - lastInterstitialAt < INTERSTITIAL_MIN_MS) return
+        if (now - lastFullScreenAt < INTERSTITIAL_MIN_MS) return
 
         levelsSinceInterstitial = 0
-        lastInterstitialAt = now
+        lastFullScreenAt = now
         interstitial = null
         ad.fullScreenContentCallback = callback { loadInterstitial(activity) }
         ad.show(activity)
@@ -161,6 +205,7 @@ object Ads {
 
         override fun onAdDismissedFullScreenContent() {
             showingFullScreen = false
+            lastFullScreenAt = SystemClock.elapsedRealtime()  // no interstitial right after a rewarded ad
             reload()
         }
 

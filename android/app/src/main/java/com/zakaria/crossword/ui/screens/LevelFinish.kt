@@ -61,8 +61,8 @@ class LevelFinish(
     }
 
     /** The player leaves the finished level: an interstitial may show, if its rules allow. */
-    fun leave(levelNumber: Int) {
-        activity?.let { Ads.levelFinished(it, levelNumber) }
+    fun leave() {
+        activity?.let { Ads.levelFinished(it, store.finishedLevels) }
     }
 }
 
