@@ -8,7 +8,7 @@ v1.0.0 (1) · iOS 18+ · iPhone only · primary language Arabic (ar-SA), English
 | Item | State |
 |------|-------|
 | APP-STORE-REVIEW.md walked against the code | ✅ 2026-11-15 — see "Checklist pass" below |
-| Website (privacy, terms, support) | ✅ live on https://kalimat-web.vercel.app (all 200) |
+| Website (privacy, terms, support) | ✅ live on https://mks-zakaria.github.io/kalimat (all 200) |
 | Privacy-policy link inside the app | ✅ coins screen (reachable from every screen): الخصوصية · الشروط · الدعم |
 | Privacy manifest `Resources/PrivacyInfo.xcprivacy` | ✅ bundled; app code collects nothing, no required-reason APIs |
 | Screenshots 6.9" (1320×2868, RGB, no alpha) | ✅ 5 in `store/screenshots-ar/` (raw captures in `store/raw/`) |
@@ -17,7 +17,7 @@ v1.0.0 (1) · iOS 18+ · iPhone only · primary language Arabic (ar-SA), English
 | Rating prompt | ✅ 8th / 30th / 80th finished level, once per version |
 | Real AdMob app + ad units | ✅ app `ca-app-pub-4306191597700064~4043802655`; rewarded-coins `/6791199584`, between-levels `/4339316123` (release builds only; debug keeps Google demo units) |
 | GDPR / US-states message in AdMob Privacy & messaging (no IDFA explainer) | ⏳ owner, in the AdMob console |
-| `app-ads.txt` on https://kalimat-web.vercel.app/app-ads.txt | ✅ `google.com, pub-4306191597700064, DIRECT, f08c47fec0942fa0` |
+| `app-ads.txt` on https://mks-zakaria.github.io/kalimat/app-ads.txt | ✅ `google.com, pub-4306191597700064, DIRECT, f08c47fec0942fa0` |
 | App record in App Store Connect | ✅ app id 6835100780 (created by the owner on the web) |
 | **App Privacy questionnaire + Publish** | ⏳ needs Chrome (no API) |
 | Release build 1.0.0 (1) | ✅ uploaded, VALID, attached to version 1.0.0 |
@@ -71,8 +71,8 @@ swiftc -parse-as-library app/tools/make_store_shots.swift app/Sources/Design/*.s
 > purchases.
 >
 > Ads (Google AdMob): a rewarded video the player chooses to watch for 50 coins (coins screen, or
-> the card shown when out of coins), and an occasional interstitial between levels — never before
-> level 4, at most once every 3 levels and 3 minutes. In the EEA/UK Google's consent form appears
+> the card shown when out of coins, or the level-complete card), and an occasional interstitial
+> between levels — never before the 2nd finished level, at most once every 2 levels and 2 minutes. In the EEA/UK Google's consent form appears
 > on first launch. The App Tracking Transparency prompt appears once, after the first finished
 > level; the game works fully whichever answer is chosen.
 >
@@ -101,4 +101,4 @@ Then press **Publish** at the top of the App Privacy page (saving only stores a 
 - Category: Games › Word (secondary Games › Puzzle). Price: free. Availability: all territories.
 - Age rating: no objectionable content; ads present. Expected 4+.
 - Copyright: 2026 Zakaria Makhkhas. Content rights: no third-party content (font under SIL OFL).
-- Review contact: Zakaria Makhkhas, +212613145086, makhkhas.zakaria@gmail.com (saved).
+- Review contact: Zakaria Makhkhas, makhkhas.zakaria@gmail.com (phone saved in App Store Connect).
