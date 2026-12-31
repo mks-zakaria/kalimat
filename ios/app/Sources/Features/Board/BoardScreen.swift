@@ -198,12 +198,7 @@ struct BoardScreen: View {
             if reward > 0 { store.earn(reward) }
             iqResult = store.recordIQ(engine.level.id, expected: IQ.expectedSeconds(engine.level, mode: .crossword),
                                       hints: engine.hintsUsed)
-            let firstEverFinish = store.finishedLevels <= 1
             showComplete = true
-            if firstEverFinish {
-                // ATT once, after the first finished level, straight from this moment (⛔1)
-                Task { try? await Task.sleep(for: .seconds(2.5)); AdService.shared.requestTrackingIfNeeded() }
-            }
             try? await Task.sleep(for: .milliseconds(300))
             SoundService.shared.play(.complete)
             for _ in 0..<engine.stars {

@@ -2,20 +2,24 @@ import Foundation
 import GoogleMobileAds
 import UserMessagingPlatform
 import AppTrackingTransparency
+import SwiftUI
 import UIKit
 import Observation
 
 /// The only file that knows the ad SDK (replica/ads-mediation.md: swapping to MAX later
 /// touches this file only).
 ///
-/// Order, per Google's rules: UMP consent → (if ads may be requested) start the SDK →
-/// load ads. The ATT prompt is separate and only fires after the first finished level,
-/// straight from that moment (APP-STORE-REVIEW.md ⛔1: no screen in front of it).
+/// Order at launch, never changed: UMP consent (only where required) → Apple's tracking prompt →
+/// start the SDK → load ads. The SDK must not start before the prompt is answered: Truss 1.0.0
+/// asked later, after ads had loaded, and was rejected (2.1, 2026-12-19). No screen of ours goes
+/// in front of the prompt (APP-STORE-REVIEW.md ⛔1).
 ///
 /// Ad policy (replica/architecture.md §3):
 /// - rewarded: only when the player taps "watch for coins"
 /// - interstitial: only between levels, never before the player's 2nd finished level, then
 ///   ≥ 2 levels and ≥ 120 s apart, and never right after a rewarded ad
+/// - banner: one, under the home, packs and levels screens; never on a puzzle, where a finger
+///   aiming at a letter could hit it
 @MainActor
 @Observable
 final class AdService: NSObject {
@@ -29,6 +33,7 @@ final class AdService: NSObject {
         #if DEBUG
         static let rewarded = "ca-app-pub-3940256099942544/1712485313"
         static let interstitial = "ca-app-pub-3940256099942544/4411468910"
+        static let banner = "ca-app-pub-3940256099942544/2435281174"
         #else
         static let rewarded = "ca-app-pub-4306191597700064/6791199584"        // rewarded-coins
         static let interstitial = "ca-app-pub-4306191597700064/4339316123"    // between-levels
@@ -41,6 +46,7 @@ final class AdService: NSObject {
     static let adLifetime: TimeInterval = 55 * 60        // Google expires a loaded ad after 1 hour
 
     private(set) var canRequestAds = false
+    private(set) var sdkReady = false
     private(set) var rewardedReady = false
     private(set) var privacyOptionsRequired = false
 
@@ -82,19 +88,33 @@ final class AdService: NSObject {
                 }
                 self.privacyOptionsRequired =
                     ConsentInformation.shared.privacyOptionsRequirementStatus == .required
+                await self.askTrackingOnce()
                 self.startSDKIfAllowed()
             }
         }
-        // Consent from a previous launch may already allow ads.
-        startSDKIfAllowed()
+    }
+
+    /// iOS ignores the request unless the app is active, and reports "not determined" without
+    /// showing anything. So wait for active, and ask again if the system swallowed the request.
+    private func askTrackingOnce() async {
+        while ATTrackingManager.trackingAuthorizationStatus == .notDetermined {
+            if UIApplication.shared.applicationState == .active {
+                _ = await ATTrackingManager.requestTrackingAuthorization()
+            }
+            if ATTrackingManager.trackingAuthorizationStatus == .notDetermined {
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
     }
 
     private func startSDKIfAllowed() {
         print("[Ads] consentStatus=\(ConsentInformation.shared.consentStatus.rawValue) canRequestAds=\(ConsentInformation.shared.canRequestAds)")
-        guard ConsentInformation.shared.canRequestAds, !canRequestAds else { return }
+        guard ATTrackingManager.trackingAuthorizationStatus != .notDetermined,
+              ConsentInformation.shared.canRequestAds, !canRequestAds else { return }
         canRequestAds = true
         MobileAds.shared.start { [weak self] _ in
             Task { @MainActor in
+                self?.sdkReady = true
                 self?.loadRewarded()
                 self?.loadInterstitial()
             }
@@ -105,19 +125,6 @@ final class AdService: NSObject {
     func showPrivacyOptions() {
         guard let root = Self.topViewController() else { return }
         Task { try? await ConsentForm.presentPrivacyOptionsForm(from: root) }
-    }
-
-    /// Asked once, after the first finished level. No pre-screen.
-    func requestTrackingIfNeeded() {
-        guard !isUITest, ATTrackingManager.trackingAuthorizationStatus == .notDetermined else { return }
-        ATTrackingManager.requestTrackingAuthorization { status in
-            guard status == .authorized else { return }
-            // the ads preloaded before the answer carry no IDFA and pay less: swap them
-            Task { @MainActor in
-                AdService.shared.loadRewarded()
-                AdService.shared.loadInterstitial()
-            }
-        }
     }
 
     // MARK: rewarded
@@ -250,4 +257,34 @@ extension AdService: FullScreenContentDelegate {
             if ad is RewardedAd { self.loadRewarded() } else { self.loadInterstitial() }
         }
     }
+}
+
+// MARK: banner
+
+/// One anchored adaptive banner. Takes no space until ads may load.
+struct BannerSlot: View {
+    var body: some View {
+        if AdService.shared.sdkReady {
+            let width = AdService.topViewController()?.view.window?.bounds.width ?? 320
+            let size = currentOrientationAnchoredAdaptiveBanner(width: width)
+            BannerRepresentable(size: size)
+                .frame(width: size.size.width, height: size.size.height)
+                .frame(maxWidth: .infinity)
+                .background(Theme.C.coinPill.ignoresSafeArea())
+        }
+    }
+}
+
+private struct BannerRepresentable: UIViewRepresentable {
+    let size: AdSize
+
+    func makeUIView(context: Context) -> BannerView {
+        let view = BannerView(adSize: size)
+        view.adUnitID = AdService.Unit.banner
+        view.rootViewController = AdService.topViewController()
+        view.load(Request())
+        return view
+    }
+
+    func updateUIView(_ view: BannerView, context: Context) {}
 }

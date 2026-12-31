@@ -49,7 +49,16 @@ struct RootView: View {
     @Environment(ProgressStore.self) private var store
     @State private var path: [Route] = []
 
+    private var onBoard: Bool { if case .board = path.last { true } else { false } }
+
     var body: some View {
+        VStack(spacing: 0) {
+            screens
+            if !onBoard { BannerSlot() }        // never under a puzzle: accidental taps
+        }
+    }
+
+    private var screens: some View {
         NavigationStack(path: $path) {
             HomeScreen(packs: packs, wsPacks: wsPacks, path: $path)
                 .navigationDestination(for: Route.self) { route in

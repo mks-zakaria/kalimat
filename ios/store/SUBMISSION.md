@@ -40,8 +40,9 @@ swiftc -parse-as-library app/tools/make_store_shots.swift app/Sources/Design/*.s
 
 ## Checklist pass (APP-STORE-REVIEW.md, 2026-11-15)
 
-- **⛔1 permissions.** Only one prompt: App Tracking Transparency, fired 2.5 s after the first
-  finished level, no screen of ours before it. Purpose string says what it is for and that the
+- **⛔1 permissions.** Only one prompt: App Tracking Transparency, at first launch, after Google's
+  consent form where one is required and before the ad SDK starts (since 1.0.1 build 5; Truss was
+  rejected on 2026-12-19 for asking later), no screen of ours before it. Purpose string says what it is for and that the
   game works either way; it does not tell the player how to answer. Google UMP: the AdMob
   account must publish **GDPR (and US states) messages only — no "IDFA explainer"** (the demo
   one says "Tap Allow on the next screen"). No other purpose strings declared.
@@ -72,9 +73,11 @@ swiftc -parse-as-library app/tools/make_store_shots.swift app/Sources/Design/*.s
 >
 > Ads (Google AdMob): a rewarded video the player chooses to watch for 50 coins (coins screen, or
 > the card shown when out of coins, or the level-complete card), and an occasional interstitial
-> between levels — never before the 2nd finished level, at most once every 2 levels and 2 minutes. In the EEA/UK Google's consent form appears
-> on first launch. The App Tracking Transparency prompt appears once, after the first finished
-> level; the game works fully whichever answer is chosen.
+> between levels — never before the 2nd finished level, at most once every 2 levels and 2 minutes.
+> A banner sits at the bottom of the home, packs and levels screens, never on a puzzle. In the EEA/UK
+> Google's consent form appears on first launch. The App Tracking Transparency prompt appears once, on
+> first launch, before the ad SDK starts and before any ad is requested; the game works fully
+> whichever answer is chosen.
 >
 > "IQ" is a game score based on solving speed, explained in-app (tap the IQ button on the home
 > screen) and labelled there as an estimate for fun, not a scientific IQ test.
