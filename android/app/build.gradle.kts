@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -8,6 +10,14 @@ plugins {
 val admobAppId = providers.gradleProperty("kalimat.admob.appId").getOrElse("")
 val admobRewarded = providers.gradleProperty("kalimat.admob.rewarded").getOrElse("")
 val admobInterstitial = providers.gradleProperty("kalimat.admob.interstitial").getOrElse("")
+
+// Upload key for Google Play. The file and its passwords stay outside this public repo;
+// kalimat.keystoreProperties (in ~/.gradle/gradle.properties) can point to another place.
+val keystoreFile = file(
+    providers.gradleProperty("kalimat.keystoreProperties")
+        .getOrElse("${System.getProperty("user.home")}/keys/kalimat-android/keystore.properties")
+)
+val keystore = Properties().apply { if (keystoreFile.exists()) keystoreFile.inputStream().use { load(it) } }
 
 android {
     namespace = "com.zakaria.crossword"
@@ -21,6 +31,16 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (keystoreFile.exists()) create("upload") {
+            storeFile = file(keystore.getProperty("storeFile"))
+            storePassword = keystore.getProperty("storePassword")
+            keyAlias = keystore.getProperty("keyAlias")
+            keyPassword = keystore.getProperty("keyPassword")
+        }
     }
 
     buildTypes {
@@ -32,6 +52,7 @@ android {
             buildConfigField("String", "AD_UNIT_INTERSTITIAL", "\"ca-app-pub-3940256099942544/1033173712\"")
         }
         release {
+            signingConfig = signingConfigs.findByName("upload")
             manifestPlaceholders["admobAppId"] = admobAppId
             buildConfigField("String", "AD_UNIT_REWARDED", "\"$admobRewarded\"")
             buildConfigField("String", "AD_UNIT_INTERSTITIAL", "\"$admobInterstitial\"")
@@ -77,4 +98,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.uiautomator)
 }

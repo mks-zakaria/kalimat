@@ -64,17 +64,26 @@ cd kalimat-ios/app && swiftc -O -parse-as-library tools/export_wordsearch.swift 
   Sources/Game/*.swift -o /tmp/wsexport && /tmp/wsexport Resources/Packs /path/to/kalimat-android/app/src/test/resources/wordsearch-ios.json
 ```
 
+## Play-through test
+
+`app/src/androidTest/.../PlayThroughTest.kt` plays the debug build on a phone or emulator by itself:
+two crosswords, an interstitial, a hint, a word search, a rewarded ad and a restart (about 3 minutes,
+Google test ads, needs a network). It erases the debug app's save. Keep the phone unlocked.
+
+    ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+    adb install -r app/build/outputs/apk/debug/app-debug.apk
+    adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+    adb shell am instrument -w com.zakaria.crossword.test/androidx.test.runner.AndroidJUnitRunner
+
 ## Before the first Google Play release
 
-1. **AdMob:** add an Android app in AdMob (same account, publisher `pub-4306191597700064`),
-   create a *rewarded* unit and an *interstitial* unit, and put the three ids in
-   `gradle.properties` (`kalimat.admob.*`). A release build stops with an error until they're filled in.
-   Also add the Android app to the existing GDPR consent message.
-2. **Signing:** create an upload key, add a `signingConfigs` block for it (keep the passwords
-   out of git), then run `./gradlew :app:bundleRelease` and upload the `.aab`.
-   Turn on Play App Signing.
-3. **Play Console:** privacy policy URL `https://mks-zakaria.github.io/kalimat/privacy.html`. In Data
-   safety, declare the advertising ID and the data the AdMob SDK collects. Set the content
-   rating, mark the app as containing ads, and use `store/icon-512.png` as the app icon.
-4. Lint suggests newer library versions and dropping the portrait lock (Android 16 ignores it
+1. **AdMob:** the Android app and its rewarded and interstitial units exist; their ids are in
+   `gradle.properties`. Kalimat Android must also be on the published GDPR consent message.
+2. **Signing:** `./gradlew :app:bundleRelease` signs with the upload key described by
+   `~/keys/kalimat-android/keystore.properties` (outside git; another path can be given with the
+   Gradle property `kalimat.keystoreProperties`). Back that folder up. Turn on Play App Signing.
+3. **Play Console:** texts, images and form answers are in `store/` (see `store/PLAY-CONSOLE.md`).
+4. Always launch the *release* build once before uploading: R8 can break things a debug build
+   doesn't show (see `app/proguard-rules.pro`).
+5. Lint suggests newer library versions and dropping the portrait lock (Android 16 ignores it
    on tablets). Neither blocks a phone release.
